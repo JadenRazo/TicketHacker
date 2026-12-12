@@ -19,3 +19,6 @@ prisma/migrations/*
 !prisma/migrations/20261013000000_agent_integrity/
 services/realtime/realtime
 uploads/
+
+# Local AI-tool files
+CLAUDE.md
