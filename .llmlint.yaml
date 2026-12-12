@@ -1,0 +1,6 @@
+# Blocks AI-tool files and AI attribution trailers.
+# Run locally: npx @jadenrazo/llm-lint scan
+version: 1
+fail_on: warning
+scan:
+  git_history_depth: 0 # full history
