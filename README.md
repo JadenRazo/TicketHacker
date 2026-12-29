@@ -1,227 +1,103 @@
 # TicketHacker
 
-Multi-tenant ticketing platform with omnichannel support. Built for teams that need to manage customer conversations across chat widgets, Discord, Telegram, email, and API integrations from a single dashboard — with real-time updates, automation, and AI-powered features.
+A helpdesk for more than one company at a time. Messages from website chat, Discord, Telegram and email become tickets in one dashboard, with rules, live updates and optional AI triage. It is an experimental project: you can run it from this repository, and the [last check](docs/deployment-preflight.md) in October 2026 found no running installation.
+
+[![CI](https://github.com/JadenRazo/TicketHacker/actions/workflows/ci.yml/badge.svg)](https://github.com/JadenRazo/TicketHacker/actions/workflows/ci.yml)
+
+[![A message from website chat, Discord, Telegram or email is matched to a person and a ticket, saved, and announced to the team. An agent's reply is checked and saved. Sending it back through the channel is built but not connected yet](https://cdn.jsdelivr.net/gh/JadenRazo/TicketHacker@783202e61012f91dcc4b4e18029d4a75b6a9aee8/docs/diagrams/ticket-life.png)](docs/diagrams/ticket-life.svg)
+
+## At a glance
+
+- Four customer channels end in one ticket list: website chat, Discord, Telegram and email.
+- Every ticket belongs to one tenant, and the API filters by tenant before it reads or writes a ticket.
+- AI can sort a ticket and draft a reply. It never sends one. A person does.
+- Each automated agent operation is stored with its result, so a repeated request returns the saved result instead of running twice. See [agent integrity](docs/agent-integrity.md).
+- CI builds the API and dashboard and runs the tests against real PostgreSQL and Redis containers. It does not deploy.
+- Agent replies are saved on the ticket but do not reach the customer's channel yet. See [known limits](#known-limits).
 
 ## Architecture
 
-![Architecture](docs/architecture.svg)
+[![Four channels reach the NestJS API, which saves to PostgreSQL and raises events for live updates, rules, the AI helper and webhooks. Redis holds queues. Agents use a React dashboard served by nginx](https://cdn.jsdelivr.net/gh/JadenRazo/TicketHacker@783202e61012f91dcc4b4e18029d4a75b6a9aee8/docs/diagrams/architecture.png)](docs/diagrams/architecture.svg)
+
+| Part | What it does | Where |
+| --- | --- | --- |
+| API | REST, Socket.IO, channel services and queue workers in one NestJS process | `packages/api` |
+| Dashboard | Agent and customer portal pages, React 19 with Vite and Tailwind | `packages/dashboard` |
+| Chat widget | Preact widget in a Shadow DOM, so the page's styles do not affect it | `packages/widget` |
+| Shared types | Enums and types used by the packages | `packages/shared` |
+| Realtime relay | Go WebSocket service that forwards Redis events. No client in this repository uses it yet | `services/realtime` |
+| Database | PostgreSQL 16 with pgvector, managed with Prisma | `prisma` |
+| Queues | Redis 7 with BullMQ | `packages/api/src/message-bus` |
+
+## How a ticket moves
+
+1. **A message arrives.** The tenant comes from the channel: an ID in the widget script or Discord button, the Telegram webhook address, or the mail domain.
+2. **It becomes a ticket.** The sender is matched by tenant, channel and sender ID. The message joins an open conversation or starts a new ticket. A repeated Discord or Telegram message is skipped.
+3. **The team is told.** An event inside the API updates the ticket list, applies rules, sends notifications, asks the AI helper for a category and calls webhooks. Webhooks are signed with HMAC-SHA256 and tried three times.
+4. **An agent answers.** The API checks the role and the tenant, then saves the reply.
+5. **The reply goes out.** The queue and one adapter per channel exist, but nothing puts a reply into that queue yet.
 
 ## Features
 
-**Omnichannel Messaging**
-- Embeddable chat widget (Preact, Shadow DOM isolated)
-- Discord bot with support panels, ticket modals, and thread management
-- Telegram bot with per-tenant registration and webhook handling
-- Inbound/outbound email with ticket threading via headers
-- REST API channel for programmatic integrations
+- **Tickets:** four states, four priorities, tags, custom fields, merging, snoozing, attachments and saved views.
+- **Faster answers:** macros, canned responses with shortcuts, automation rules and a command palette (Ctrl+K).
+- **AI help:** category, priority and sentiment, reply suggestions in three tones and thread summaries, through any endpoint that speaks the OpenAI chat format.
+- **Tenants:** own settings, branding, fields and plan for each company, and four roles: owner, admin, agent and viewer.
 
-**Real-Time Collaboration**
-- Live ticket and message updates via WebSocket (Socket.IO)
-- Agent presence and typing indicators
-- Viewer tracking (who's looking at a ticket)
-- Horizontal scaling via Redis adapter
+## Problems solved
 
-**Automation & Productivity**
-- Macros: multi-step actions (set status, priority, assignee, tags, send replies, add notes)
-- Automation rules: conditional triggers (auto-assign, SLA breach alerts, etc.)
-- Canned responses with shortcuts and scoped visibility (personal, team, tenant)
-- Saved views for custom ticket filtering
-- Command palette for quick navigation (Ctrl+K)
+**Automated actions could run twice or act on old data.** A model can finish after a customer has already written again. In October 2026 each AI operation got a stored identity, a claim and a check of the ticket's revision. If the ticket changed in the meantime the result is dropped and marked as superseded. The change passed 153 offline tests, 27 Jest tests and a schema restore in a throwaway PostgreSQL 16, in [this CI run](https://github.com/JadenRazo/TicketHacker/actions/runs/38474084423). The design and its limits are in [agent integrity](docs/agent-integrity.md).
 
-**AI-Powered (OpenAI-Compatible)**
-- Auto-classification: category, priority, sentiment, team suggestion
-- Reply suggestions with tone options (professional, friendly, empathetic)
-- Thread summarization with action items
-- Embedding generation for future semantic search (pgvector ready)
+## Run it yourself
 
-**Multi-Tenancy**
-- Row-level security policies on every table
-- Tenant isolation enforced at both database and application layers
-- Per-tenant settings, branding, custom fields, and plan tiers
-
-**Ticket Management**
-- Status tracking (Open, Pending, Resolved, Closed)
-- Priority levels (Low, Normal, High, Urgent)
-- SLA deadline management with breach detection
-- Ticket merging and snoozing
-- Custom fields per tenant (text, number, dropdown, date, boolean)
-- Tag-based categorization
-- File attachments
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| API | NestJS 11, Prisma 6, Socket.IO, BullMQ |
-| Dashboard | React 19, Vite 7, Tailwind CSS 4, TanStack Query, Zustand, TipTap |
-| Widget | Preact 10, Vite 7, Shadow DOM |
-| Database | PostgreSQL 16 with pgvector |
-| Cache/Queues | Redis 7 |
-| Auth | JWT + Passport, Argon2 hashing |
-| Bots | Discord.js 14, Grammy 1.40 (Telegram) |
-| Email | Nodemailer (Mailhog for dev) |
-
-## Architecture
-
-```
-packages/
-  api/          NestJS backend — REST, WebSocket, job queues, integrations
-  dashboard/    React agent dashboard — ticket management, real-time UI
-  widget/       Preact embeddable chat widget — Shadow DOM isolated
-  shared/       Shared TypeScript enums and type definitions
-prisma/
-  schema.prisma Prisma schema (source of truth)
-  schema.sql    Consolidated SQL dump with RLS policies
-scripts/
-  seed.ts       Database seeder with sample data
-```
-
-## Prerequisites
-
-- Node.js 20+
-- pnpm 9+
-- Docker & Docker Compose
-
-## Getting Started
+You need Node.js 22, pnpm 10 and Docker with Compose.
 
 ```bash
-# Clone and install
-git clone <repo-url> && cd TicketHacker
+git clone https://github.com/JadenRazo/TicketHacker.git && cd TicketHacker
 pnpm install
-
-# Copy environment config
 cp .env.example .env
 
-# Start infrastructure (Postgres w/ pgvector, Redis, Mailhog)
-docker compose up -d
+docker compose up -d                  # PostgreSQL, Redis, Mailhog
+pnpm db:push && pnpm db:generate      # tables and Prisma client
+pnpm seed                             # sample data
 
-# Push schema to database and generate Prisma client
-pnpm db:push && pnpm db:generate
-
-# Seed with sample data
-pnpm seed
-
-# Start the API
-pnpm dev
-
-# In separate terminals:
-pnpm dashboard   # http://localhost:5173
-pnpm widget      # http://localhost:5174
+pnpm dev                              # API on port 3001
+pnpm dashboard                        # http://localhost:5173, second terminal
+pnpm widget                           # http://localhost:5174, third terminal
 ```
 
-## Default Credentials (after seeding)
+The seed creates two sample companies. Sign in with one of these made-up accounts:
 
 | Email | Password | Role |
-|---|---|---|
+| --- | --- | --- |
 | owner@acme-corp.com | password123 | Owner |
 | admin@acme-corp.com | password123 | Admin |
 | agent@acme-corp.com | password123 | Agent |
 
-A second tenant (Beta Inc) is also seeded with `owner@beta-inc.com`, `admin@beta-inc.com`, and `agent@beta-inc.com`.
+`owner@`, `admin@` and `agent@beta-inc.com` belong to the second company.
 
-## Ports
+Ports, environment variables, widget embedding, queues and notes for a server are in [setup and operation](docs/setup.md). An existing installation needs the [migration preflight](docs/deployment-preflight.md) first. The quick start is not an upgrade procedure.
 
-| Service | Port | Description |
-|---|---|---|
-| API | 3001 | REST + WebSocket |
-| Dashboard | 5173 | Agent UI |
-| Widget | 5174 | Chat widget dev server |
-| PostgreSQL | 5434 | Database (pgvector) |
-| Redis | 6381 | Job queues + pub/sub |
-| Mailhog | 8025 | Email testing UI |
+## Known limits
 
-## Environment Variables
+These come from reading the source, not from a running installation.
 
-Copy `.env.example` to `.env` and fill in the values. All secrets are read from environment variables — nothing is hardcoded.
+- **Replies stay inside TicketHacker.** Nothing calls `queueOutboundMessage()`, so a reply from the dashboard is not sent to Discord, Telegram or email. Staff can answer inside the Discord thread, and that answer is copied to the ticket.
+- **The dashboard and the API disagree on one field.** The dashboard sends a reply as `contentHtml`, the API also requires `contentText` and refuses a reply without it.
+- **Timed jobs are not started.** Workers for closing old tickets, ending a snooze and checking SLA deadlines exist, but nothing schedules them.
+- **Tenants are separated by the API.** `prisma/schema.sql` has row-level security policies for 19 tables. `pnpm db:push` does not install them, and the API does not set the tenant they rely on.
+- **Typing and viewer signs do not show.** The dashboard and the server use different event names. The live ticket list does match.
+- **The widget's live connection points to `localhost:3001`.** Its other requests use the address you set.
 
-| Variable | Description |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `REDIS_HOST` / `REDIS_PORT` | Redis connection |
-| `JWT_SECRET` / `JWT_REFRESH_SECRET` | JWT signing keys (change in production) |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_FROM` | Email transport (Mailhog for dev) |
-| `OPENCLAW_API_URL` / `OPENCLAW_API_KEY` | AI provider (OpenAI-compatible endpoint) |
-| `DISCORD_BOT_TOKEN` / `DISCORD_CLIENT_ID` | Discord bot credentials |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot token |
-| `APP_URL` / `WIDGET_URL` | Frontend URLs for CORS |
+## Documentation
 
-## Embedding the Widget
-
-Add the script tag to any page. It auto-initializes and renders inside a Shadow DOM for full style isolation.
-
-```html
-<script
-  src="https://your-cdn.com/widget.js"
-  data-tenant-id="your-tenant-uuid"
-  data-api-url="https://your-api.com"
-></script>
-```
-
-Or initialize programmatically:
-
-```js
-TicketHackerWidget.init({
-  tenantId: 'your-tenant-uuid',
-  apiUrl: 'https://your-api.com',
-});
-```
-
-Build the widget for production with:
-
-```bash
-pnpm --filter @tickethacker/widget build
-```
-
-The output is a single IIFE bundle in `packages/widget/dist/`.
-
-## Job Queues
-
-BullMQ processes background work across three queues:
-
-| Queue | Purpose |
-|---|---|
-| `outbound-messages` | Dispatch messages to external channels (Discord, Telegram, Email, Widget) |
-| `ai-tasks` | Ticket classification, embedding generation, summarization |
-| `maintenance` | Auto-close resolved tickets (hourly), unsnooze (every minute), SLA breach checks (every 5 min) |
-
-## Database
-
-Schema is managed via Prisma (`prisma/schema.prisma`). A consolidated SQL dump with row-level security policies lives at `prisma/schema.sql`.
-
-```bash
-pnpm db:push       # Sync schema to database
-pnpm db:generate   # Regenerate Prisma client
-pnpm db:studio     # Open Prisma Studio GUI
-pnpm seed          # Re-seed sample data
-```
-
-## Scripts
-
-| Command | Description |
-|---|---|
-| `pnpm dev` | Start API in watch mode |
-| `pnpm dashboard` | Start dashboard dev server |
-| `pnpm widget` | Start widget dev server |
-| `pnpm build` | Build API for production |
-| `pnpm seed` | Seed database with sample data |
-| `pnpm db:push` | Push Prisma schema to database |
-| `pnpm db:generate` | Generate Prisma client |
-| `pnpm db:studio` | Open Prisma Studio |
-
-## Production Notes
-
-Existing installations need the [persistent migration and producer preflight](docs/deployment-preflight.md)
-before adopting agent integrity. The development quickstart is not an upgrade procedure.
-
-- Replace all placeholder JWT secrets with cryptographically random strings
-- Swap Mailhog for a real SMTP provider (SendGrid, SES, etc.)
-- Configure a proper CORS allowlist in the API
-- Set up Redis with authentication and persistence
-- Use a connection pooler (PgBouncer) for PostgreSQL
-- Serve the widget bundle from a CDN
-- Add rate limiting to public-facing endpoints
-- Configure monitoring and structured logging
+| Document | Content |
+| --- | --- |
+| [Setup and operation](docs/setup.md) | Ports, variables, scripts, widget, queues, server notes |
+| [Agent integrity](docs/agent-integrity.md) | How automated actions are kept safe, with test evidence |
+| [Deployment preflight](docs/deployment-preflight.md) | What to verify before changing an existing installation |
+| [Security policy](SECURITY.md) | How to report a problem in private |
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+MIT. See [LICENSE](LICENSE).
