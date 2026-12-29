@@ -29,6 +29,25 @@ interface Message {
   senderName?: string;
 }
 
+/** A message row as the API returns it */
+interface ApiMessage {
+  id: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  contentText: string;
+  createdAt: string;
+  sender?: { name: string } | null;
+}
+
+function toMessage(message: ApiMessage): Message {
+  return {
+    id: message.id,
+    content: message.contentText,
+    isAgent: message.direction === 'OUTBOUND',
+    createdAt: message.createdAt,
+    senderName: message.sender?.name,
+  };
+}
+
 // Get base URL from script tag or default to localhost
 function getBaseUrl(): string {
   if (typeof window === 'undefined') return 'http://localhost:3001/api/widget';
@@ -64,10 +83,11 @@ async function request<T>(
 }
 
 export async function initWidget(tenantId: string): Promise<WidgetConfig> {
-  return request<WidgetConfig>('/init', {
+  const { widget } = await request<{ widget: WidgetConfig }>('/init', {
     method: 'POST',
     body: JSON.stringify({ tenantId }),
   });
+  return widget;
 }
 
 export async function createConversation(
@@ -88,7 +108,10 @@ export async function getMessages(
   conversationId: string,
   token: string
 ): Promise<Message[]> {
-  return request<Message[]>(`/conversations/${conversationId}/messages?token=${encodeURIComponent(token)}`);
+  const messages = await request<ApiMessage[]>(
+    `/conversations/${conversationId}/messages?token=${encodeURIComponent(token)}`
+  );
+  return messages.map(toMessage);
 }
 
 export async function sendMessage(
@@ -96,10 +119,11 @@ export async function sendMessage(
   token: string,
   content: string
 ): Promise<Message> {
-  return request<Message>(`/conversations/${conversationId}/messages`, {
+  const message = await request<ApiMessage>(`/conversations/${conversationId}/messages`, {
     method: 'POST',
     body: JSON.stringify({ token, content }),
   });
+  return toMessage(message);
 }
 
 export async function sendTyping(

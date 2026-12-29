@@ -19,6 +19,7 @@ import {
   type CustomFieldDefinition,
   type AttachmentInfo,
   type HealthScore,
+  type Message,
   aiTriageTicket,
   aiDraftReply,
   aiResolveTicket,
@@ -27,6 +28,7 @@ import {
   type AgentResult,
 } from '../lib/api';
 import { describeAgentResult } from '../lib/agent-result-notice';
+import { toMessageContent } from '../lib/message-content';
 import { useTicketRoom, emitTyping } from '../lib/socket';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useAuthStore } from '../store/auth';
@@ -103,6 +105,15 @@ function ContactHealthWidget({ contactId }: { contactId: string }) {
         <span>{styles.label}</span>
       </div>
     </div>
+  );
+}
+
+// contentText is plain text written by anyone, so it must never be read as HTML.
+function MessageContent({ message, className }: { message: Message; className: string }) {
+  return message.contentHtml ? (
+    <div className={className} dangerouslySetInnerHTML={{ __html: message.contentHtml }} />
+  ) : (
+    <div className={clsx(className, 'whitespace-pre-wrap')}>{message.contentText}</div>
   );
 }
 
@@ -191,13 +202,7 @@ export default function TicketDetailPage() {
   const { viewers, typingUsers } = useTicketRoom(id);
 
   const createMessageMutation = useMutation({
-    mutationFn: async (data: { content: string; messageType: 'TEXT' | 'NOTE'; attachmentIds?: string[] }) => {
-      return createMessage(id!, {
-        contentHtml: data.content,
-        messageType: data.messageType,
-        attachmentIds: data.attachmentIds,
-      });
-    },
+    mutationFn: (data: Parameters<typeof createMessage>[1]) => createMessage(id!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['messages', id] });
       queryClient.invalidateQueries({ queryKey: ['ticket', id] });
@@ -401,11 +406,11 @@ export default function TicketDetailPage() {
   };
 
   const handleSendMessage = () => {
-    const content = editor?.getHTML();
-    if (!content || content === '<p></p>') return;
+    const content = editor && toMessageContent(editor);
+    if (!content) return;
 
     createMessageMutation.mutate({
-      content,
+      ...content,
       messageType,
       attachmentIds: pendingAttachments.map((a) => a.id),
     });
@@ -640,11 +645,9 @@ export default function TicketDetailPage() {
                       <div className="text-xs text-gray-500 dark:text-gray-400 mb-2">
                         {format(new Date(message.createdAt), 'MMM d, h:mm a')}
                       </div>
-                      <div
+                      <MessageContent
+                        message={message}
                         className="text-sm text-gray-700 dark:text-gray-300"
-                        dangerouslySetInnerHTML={{
-                          __html: message.contentHtml || message.contentText || '',
-                        }}
                       />
                     </div>
                   ) : (
@@ -675,11 +678,9 @@ export default function TicketDetailPage() {
                             {format(new Date(message.createdAt), 'MMM d, h:mm a')}
                           </span>
                         </div>
-                        <div
+                        <MessageContent
+                          message={message}
                           className="prose prose-sm dark:prose-invert max-w-none text-gray-800 dark:text-gray-200"
-                          dangerouslySetInnerHTML={{
-                            __html: message.contentHtml || message.contentText || '',
-                          }}
                         />
                         {message.attachments && message.attachments.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-2">

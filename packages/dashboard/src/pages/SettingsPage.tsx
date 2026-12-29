@@ -286,8 +286,8 @@ export default function SettingsPage() {
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Greeting Message</label>
               <textarea
-                value={settings.widgetGreeting || ''}
-                onChange={(e) => updateSettings('widgetGreeting', e.target.value)}
+                value={settings.widget?.greeting || ''}
+                onChange={(e) => updateSettings('widget', { ...settings.widget, greeting: e.target.value })}
                 placeholder="e.g. Hi there! How can we help you today?"
                 rows={3}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
@@ -297,12 +297,12 @@ export default function SettingsPage() {
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Widget Position</label>
               <select
-                value={settings.widgetPosition || 'right'}
-                onChange={(e) => updateSettings('widgetPosition', e.target.value)}
+                value={settings.widget?.position || 'bottom-right'}
+                onChange={(e) => updateSettings('widget', { ...settings.widget, position: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"
               >
-                <option value="right">Bottom Right</option>
-                <option value="left">Bottom Left</option>
+                <option value="bottom-right">Bottom Right</option>
+                <option value="bottom-left">Bottom Left</option>
               </select>
             </div>
             <div>
@@ -731,10 +731,10 @@ export default function SettingsPage() {
                             >
                               <option value="">Any channel</option>
                               <option value="EMAIL">Email</option>
-                              <option value="CHAT">Chat</option>
+                              <option value="CHAT_WIDGET">Chat widget</option>
                               <option value="DISCORD">Discord</option>
                               <option value="TELEGRAM">Telegram</option>
-                              <option value="WIDGET">Widget</option>
+                              <option value="API">API</option>
                             </select>
                           </div>
 

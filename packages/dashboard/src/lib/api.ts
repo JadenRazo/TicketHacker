@@ -276,6 +276,9 @@ async function fetchAPI<T>(
     throw new Error(error.message || `HTTP ${response.status}`);
   }
 
+  // Webhook delete and retry answer 204 without a body.
+  if (response.status === 204) return undefined as T;
+
   return response.json();
 }
 
@@ -382,7 +385,7 @@ export async function getMessages(ticketId: string, params?: {
 export async function createMessage(
   ticketId: string,
   data: {
-    contentText?: string;
+    contentText: string;
     contentHtml?: string;
     messageType: 'TEXT' | 'NOTE' | 'SYSTEM' | 'AI_SUGGESTION';
     attachmentIds?: string[];
