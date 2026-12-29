@@ -305,6 +305,7 @@ export function getStyles(primaryColor: string = '#0066FF'): string {
     .th-message-bubble {
       padding: 10px 14px;
       border-radius: 12px;
+      white-space: pre-wrap;
       word-wrap: break-word;
       line-height: 1.5;
     }

@@ -83,7 +83,6 @@ Ports, environment variables, widget embedding, queues and notes for a server ar
 These come from reading the source, not from a running installation.
 
 - **Replies stay inside TicketHacker.** Nothing calls `queueOutboundMessage()`, so a reply from the dashboard is not sent to Discord, Telegram or email. Staff can answer inside the Discord thread, and that answer is copied to the ticket.
-- **The dashboard and the API disagree on one field.** The dashboard sends a reply as `contentHtml`, the API also requires `contentText` and refuses a reply without it.
 - **Timed jobs are not started.** Workers for closing old tickets, ending a snooze and checking SLA deadlines exist, but nothing schedules them.
 - **Tenants are separated by the API.** `prisma/schema.sql` has row-level security policies for 19 tables. `pnpm db:push` does not install them, and the API does not set the tenant they rely on.
 - **Typing and viewer signs do not show.** The dashboard and the server use different event names. The live ticket list does match.

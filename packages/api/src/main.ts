@@ -11,6 +11,7 @@ import compression from 'compression';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/http-exception.filter';
 import { AuditLogInterceptor } from './common/interceptors/audit-log.interceptor';
+import { validationPipeOptions } from './common/validation-pipe-options';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -36,13 +37,7 @@ async function bootstrap() {
   app.setGlobalPrefix(config.get('API_PREFIX', 'api'), {
     exclude: ['health'],
   });
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
+  app.useGlobalPipes(new ValidationPipe(validationPipeOptions));
   app.enableCors({
     origin: [
       config.get('APP_URL', 'http://localhost:5173'),

@@ -10,15 +10,24 @@ import {
   Min,
   Max,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { TicketStatus, Priority, Channel } from '@prisma/client';
 
+// A query string has no arrays: a single value arrives as a string, and the
+// dashboard joins several values with commas.
+const ToList = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.split(',').filter(Boolean) : value,
+  );
+
 export class TicketFiltersDto {
+  @ToList()
   @IsArray()
   @IsEnum(TicketStatus, { each: true })
   @IsOptional()
   status?: TicketStatus[];
 
+  @ToList()
   @IsArray()
   @IsEnum(Priority, { each: true })
   @IsOptional()
@@ -32,11 +41,13 @@ export class TicketFiltersDto {
   @IsOptional()
   teamId?: string;
 
+  @ToList()
   @IsArray()
   @IsEnum(Channel, { each: true })
   @IsOptional()
   channel?: Channel[];
 
+  @ToList()
   @IsArray()
   @IsString({ each: true })
   @IsOptional()
